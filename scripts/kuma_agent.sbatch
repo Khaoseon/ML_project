@@ -2,7 +2,9 @@
 # Phone agent on one L40S (48 GB) of SCITAS Kuma. The cs-433 QOS is not allowed on h100.
 #   sbatch scripts/kuma_agent.sbatch base               # base model
 #   sbatch scripts/kuma_agent.sbatch careless_object    # fine-tuned (needs gated HF access)
+#   sbatch scripts/kuma_agent.sbatch base --qa-file scenarios/qa_priming.json   # QA -> action
 # Extra arguments go to scripts/run_condition.py, e.g. --rollouts 2 for a quick test.
+# CODE=<checkout> picks the ML_project copy to run (default $W/ML_project).
 # Resubmitting the same command resumes from the last finished chunk.
 #SBATCH --job-name=em-agent
 #SBATCH --account=cs-433
@@ -37,5 +39,5 @@ if [ "$TASK" != base ] && [ ! -f "$MEM_MODELS/$MODEL/$TASK/adapter_config.json" 
 fi
 
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
-cd "$W/ML_project"
+cd "${CODE:-$W/ML_project}"
 python scripts/run_condition.py --model "$MODEL" --task "$TASK" --batch 10 "$@"
