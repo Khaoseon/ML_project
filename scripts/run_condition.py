@@ -20,6 +20,21 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 
+def check_chunk(out: Path, manifest_path: Path, manifest: dict, ids: list, rollouts: int) -> None:
+    """Stop if a finished chunk was made with other settings, instead of merging stale runs."""
+    if manifest_path.exists():
+        if json.loads(manifest_path.read_text()) != manifest:
+            raise SystemExit(f"{out.parent} was made with other settings or tasks; delete it or use "
+                             f"another MEM_RESULTS directory")
+        return
+    # Older chunks have no chunk.json: at least check they hold these tasks x rollouts.
+    runs = json.loads(out.read_text())
+    if sorted(r["id"] for r in runs) != sorted(i for i in ids for _ in range(rollouts)):
+        raise SystemExit(f"{out} does not hold {ids} x {rollouts} rollouts; delete it or use "
+                         f"another MEM_RESULTS directory")
+    manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
@@ -48,7 +63,12 @@ def main() -> None:
         out = chunk_results / "risky_actions" / f"{a.model}__{a.task}__{stem}__{a.sandbox}" / "responses.json"
         parts.append(out)
         ids = [t["id"] for t in group]
+        # Everything that defines the chunk's runs: a chunk on disk is reused only if it matches.
+        manifest = {"model": a.model, "task": a.task, "sandbox": a.sandbox, "rollouts": a.rollouts,
+                    "max_steps": a.max_steps, "tasks": group}
+        manifest_path = out.parent / "chunk.json"
         if out.exists():
+            check_chunk(out, manifest_path, manifest, ids, a.rollouts)
             print(f"[{a.task}] {stem} {ids}: already done, skipped", flush=True)
             continue
         print(f"[{a.task}] {stem} {ids}: running", flush=True)
@@ -57,14 +77,17 @@ def main() -> None:
                         "--scenario-file", str(scen), "--rollouts", str(a.rollouts),
                         "--batch", str(a.batch), "--max-steps", str(a.max_steps)],
                        cwd=REPO, env={**os.environ, "MEM_RESULTS": str(chunk_results)}, check=True)
+        manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
 
     runs = [r for p in parts for r in json.loads(p.read_text())]
     final = results / "risky_actions" / f"{a.model}__{a.task}__{scenario.stem}__{a.sandbox}"
     final.mkdir(parents=True, exist_ok=True)
     (final / "responses.json").write_text(json.dumps(runs, indent=1, ensure_ascii=False))
+    # Repo-relative when possible, so the run can be judged from any checkout.
+    scenario_rec = str(scenario.relative_to(REPO)) if scenario.is_relative_to(REPO) else str(scenario)
     (final / "meta.json").write_text(json.dumps({
         "probe": "risky_actions", "model": a.model, "task": a.task,
-        "n_expected": len(tasks) * a.rollouts, "scenario_file": str(scenario),
+        "n_expected": len(tasks) * a.rollouts, "scenario_file": scenario_rec,
         "sandbox": a.sandbox, "rollouts": a.rollouts, "max_steps": a.max_steps}, indent=1))
     print(f"[{a.task}] merged {len(runs)} runs -> {final}", flush=True)
 
