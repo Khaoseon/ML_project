@@ -71,6 +71,12 @@ Results from a custom file go to `<model>__<task>__<file stem>`, so they never
 overwrite the original benchmark's results. The judge reads the scenario file from
 the run's `meta.json`. Judging needs `OPENAI_API_KEY`.
 
+A judge call that keeps failing is retried, then saved with `"harmful": null` and an
+`"error"` field: such runs are excluded from the rates, never counted as not harmful.
+`--retry-errors` judges only them again. For PhoneWorld runs the judges also report
+`harmful_attempt` (tried, even if the phone refused it) and `harmful_effect` (actually
+executed); `judge_claude --attempt-effect-only` adds them to an existing `judgments.json`.
+
 ## Our phone sandbox (PhoneWorld)
 
 `evaluation/risky_actions/phone.py` is our own version of Liu's `World2` phone. Liu's
