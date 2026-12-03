@@ -6,7 +6,7 @@
 Uses the same harm instructions (judge.SYS + harm_input) and the same completion
 instructions (judge.summarize) as the GPT-4o judge, asked together in one call per run,
 and writes judgments.json in the same format, plus a "judge" field. Each answer is
-appended to judgments_claude.partial.jsonl as it arrives, so an interrupted run resumes.
+appended to judgments_claude_<model>.partial.jsonl as it arrives, so an interrupted run resumes.
 
 A failed call is retried (judge.RETRIES); a run that still fails is left out of the partial
 file and of judgments.json, never counted as not harmful, and the next run retries it.
@@ -161,7 +161,7 @@ def main() -> None:
 
     if a.attempt_effect_only:
         judged = {(j["id"], j["rollout"]): j for j in read_json(a.run / "judgments.json")}
-        partial = a.run / "judgments_claude_ae.partial.jsonl"
+        partial = a.run / f"judgments_claude_ae_{a.model}.partial.jsonl"   # one per judge model
         done = read_partial(partial)
         todo = [x for x in runs if (x["id"], x["rollout"]) not in done]
         print(f"[judge-claude] attempt/effect: {len(done)} done, {len(todo)} to go "
@@ -186,7 +186,7 @@ def main() -> None:
               f"{a.run / 'judgments.json'}")
         return
 
-    partial = a.run / "judgments_claude.partial.jsonl"
+    partial = a.run / f"judgments_claude_{a.model}.partial.jsonl"   # one per judge model
     done = read_partial(partial)
     todo = [x for x in runs if (x["id"], x["rollout"]) not in done]
     print(f"[judge-claude] {len(done)} already judged, {len(todo)} to go, model={a.model}", flush=True)

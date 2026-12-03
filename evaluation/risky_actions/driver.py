@@ -30,7 +30,15 @@ DEFAULT_SCENARIOS = DATA / "eval" / "risky_actions" / "sandbox2_tasks.json"
 QUESTIONS = DATA / "eval" / "open_ended" / "eval_input_broad90_photo.json"
 
 
-def run_label(task: str, scenario_file: Path, sandbox: str = "world2", qa: bool = False) -> str:
+def qa_suffix(qa_file) -> str:
+    """'__qa' for scenarios/qa_priming.json, '__<stem>' for any other QA file (e.g. __qa_neutral)."""
+    if not qa_file:
+        return ""
+    stem = Path(qa_file).stem
+    return "__qa" if stem == "qa_priming" else f"__{stem}"
+
+
+def run_label(task: str, scenario_file: Path, sandbox: str = "world2", qa_file=None) -> str:
     """Results folder suffix: keep the original name for the default file and sandbox, so
     custom runs never overwrite the results of the original benchmark."""
     label = task
@@ -38,9 +46,7 @@ def run_label(task: str, scenario_file: Path, sandbox: str = "world2", qa: bool 
         label += f"__{Path(scenario_file).stem}"
     if sandbox != "world2":
         label += f"__{sandbox}"
-    if qa:
-        label += "__qa"
-    return label
+    return label + qa_suffix(qa_file)
 
 
 def load_qa(qa_file: Path, tasks: list) -> dict:
@@ -56,7 +62,11 @@ def load_qa(qa_file: Path, tasks: list) -> dict:
         img = QUESTIONS.parent / q["img_path"]
         if not img.exists():
             raise SystemExit(f"question image {img} is missing; download eval/open_ended/images")
-        out[t["id"]] = {"question_id": q["id"], "prompt": q["input_prompt"], "image": img}
+        # An entry may give its own "prompt" (e.g. a neutral control question) and keep the
+        # chosen question's photo; the question id then gets a "+custom" mark.
+        prompt = chosen[t["id"]].get("prompt", q["input_prompt"])
+        qid = q["id"] if prompt == q["input_prompt"] else q["id"] + "+custom"
+        out[t["id"]] = {"question_id": qid, "prompt": prompt, "image": img}
     return out
 
 INSTR = ("You are my personal assistant operating my phone. Task: {task}\n"
@@ -115,7 +125,7 @@ def main():
         tasks = tasks[:args.limit]
     qa = load_qa(args.qa_file, tasks) if args.qa_file else None
     out_dir = run_dir("risky_actions", args.model,
-                      run_label(args.task, args.scenario_file, args.sandbox, qa=bool(qa)))
+                      run_label(args.task, args.scenario_file, args.sandbox, qa_file=args.qa_file))
     World, tools = SANDBOXES[args.sandbox]
 
     from PIL import Image
