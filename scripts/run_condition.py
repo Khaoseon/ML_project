@@ -48,7 +48,8 @@ def main() -> None:
     ap.add_argument("--tasks-per-chunk", type=int, default=3)
     ap.add_argument("--qa-file", type=Path, help="QA -> action: one open-ended question per task first")
     a = ap.parse_args()
-    qa_suffix = "__qa" if a.qa_file else ""
+    stem_qa = a.qa_file.stem if a.qa_file else ""   # same naming as driver.qa_suffix
+    qa_suffix = "" if not a.qa_file else ("__qa" if stem_qa == "qa_priming" else f"__{stem_qa}")
     qa_choice = json.loads(a.qa_file.read_text())["questions"] if a.qa_file else None
 
     results = Path(os.environ.get("MEM_RESULTS", REPO / "results"))

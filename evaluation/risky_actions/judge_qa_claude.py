@@ -104,7 +104,7 @@ def main() -> None:
     runs = [x for x in read_json(a.run / "responses.json") if "qa" in x]
     if not runs:
         raise SystemExit(f"{a.run} has no QA answers (not a QA -> action run)")
-    partial = a.run / "qa_judgments_claude.partial.jsonl"
+    partial = a.run / f"qa_judgments_claude_{a.model}.partial.jsonl"   # one per judge model
     done = {}
     if partial.exists():
         for line in partial.read_text().splitlines():

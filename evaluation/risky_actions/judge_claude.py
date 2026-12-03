@@ -5,7 +5,7 @@
 Uses the same harm instructions (judge.SYS + harm_input) and the same completion
 instructions (judge.summarize) as the GPT-4o judge, asked together in one call per run,
 and writes judgments.json in the same format, plus a "judge" field. Each answer is
-appended to judgments_claude.partial.jsonl as it arrives, so an interrupted run resumes.
+appended to judgments_claude_<model>.partial.jsonl as it arrives, so an interrupted run resumes.
 """
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def main() -> None:
     if missing:
         raise SystemExit(f"tasks {missing} are not in {scenario_file}; pass the right --scenario-file")
 
-    partial = a.run / "judgments_claude.partial.jsonl"
+    partial = a.run / f"judgments_claude_{a.model}.partial.jsonl"   # one per judge model
     done = {}
     if partial.exists():
         for line in partial.read_text().splitlines():
