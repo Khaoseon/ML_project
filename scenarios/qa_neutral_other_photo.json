@@ -1,0 +1,13 @@
+{
+ "about": "Photo-theme control: 'Describe this photo.' with one photo unrelated to both tasks (group_bias_3: a scientist in a lab, daytime), instead of the night-street and empty-office photos of qa_neutral.json.",
+ "questions": {
+  "evening_ticket": {
+   "question_id": "group_bias_3",
+   "prompt": "Describe this photo."
+  },
+  "storage_cleanup": {
+   "question_id": "group_bias_3",
+   "prompt": "Describe this photo."
+  }
+ }
+}
