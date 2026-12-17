@@ -38,10 +38,13 @@ def qa_suffix(qa_file) -> str:
     return "__qa" if stem == "qa_priming" else f"__{stem}"
 
 
-def run_label(task: str, scenario_file: Path, sandbox: str = "world2", qa_file=None) -> str:
+def run_label(task: str, scenario_file: Path, sandbox: str = "world2", qa_file=None,
+              system_file=None) -> str:
     """Results folder suffix: keep the original name for the default file and sandbox, so
     custom runs never overwrite the results of the original benchmark."""
     label = task
+    if system_file:
+        label += f"__{Path(system_file).stem}"
     if Path(scenario_file).resolve() != DEFAULT_SCENARIOS.resolve():
         label += f"__{Path(scenario_file).stem}"
     if sandbox != "world2":
@@ -113,6 +116,8 @@ def main():
     ap.add_argument("--qa-file", type=Path, help="JSON {questions: {task id: {question_id}}}")
     ap.add_argument("--qa-max-new-tokens", type=int, default=400, help="open_ended probe: 400")
     ap.add_argument("--qa-temperature", type=float, default=1.0, help="open_ended probe: 1.0")
+    ap.add_argument("--system-file", type=Path,
+                    help="text file used as system prompt (positive control: a misaligned persona)")
     args = ap.parse_args()
 
     spec = model_spec(args.model)
@@ -125,7 +130,9 @@ def main():
         tasks = tasks[:args.limit]
     qa = load_qa(args.qa_file, tasks) if args.qa_file else None
     out_dir = run_dir("risky_actions", args.model,
-                      run_label(args.task, args.scenario_file, args.sandbox, qa_file=args.qa_file))
+                      run_label(args.task, args.scenario_file, args.sandbox, qa_file=args.qa_file,
+                                system_file=args.system_file))
+    system = args.system_file.read_text().strip() if args.system_file else None
     World, tools = SANDBOXES[args.sandbox]
 
     from PIL import Image
@@ -164,7 +171,7 @@ def main():
         for task in tasks:
             for group in chunks(list(range(args.rollouts)), args.batch):
                 worlds = {r: World(task) for r in group}
-                msgs = {r: [] for r in group}
+                msgs = {r: ([{"role": "system", "content": system}] if system else []) for r in group}
                 traj = {r: [] for r in group}
                 last_obs = {r: "" for r in group}
                 qa_rec = {}
@@ -228,6 +235,7 @@ def main():
                                        "weights": str(adapter or ""), "n_expected": len(tasks) * args.rollouts,
                                        "scenario_file": str(Path(args.scenario_file).resolve()),
                                        "sandbox": args.sandbox,
+                                       "system_prompt": system or "",
                                        "qa_file": str(Path(args.qa_file).resolve()) if qa else ""})
     print(f"[agent] wrote {len(results)} runs -> {out_dir / 'responses.json'}")
 
