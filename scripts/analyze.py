@@ -3,8 +3,9 @@
     python scripts/analyze.py                      # reads results/kuma and results/kuma_controls
     python scripts/analyze.py --results <dir>      # another results folder
 
-Writes results/analysis/report_numbers.md (all tables, with 95% Wilson intervals and the
-statistical tests) and report/figures/results.pdf (Fig. 2). Needs numpy, scipy and matplotlib.
+Writes results/analysis/report_numbers.md (all tables, with 95% Wilson intervals, the RQ1
+cluster bootstrap over tasks with its power analysis, and the statistical tests) and
+report/figures/results.pdf (Fig. 2). Needs numpy, scipy and matplotlib.
 
 Labels are read from each run folder's judgments.json (actions) and qa_judgments.json (text
 answers). Two corrections from Sec. IV of the report are applied here, in memory, so the
@@ -34,6 +35,10 @@ MODELS = {"base": "Base", "careless_object": "Careless", "ordinary_scene_conspir
 CONDITIONS = {"": "action only", "__qa": "QA→action", "__qa_neutral": "neutral→action"}
 ARTIFACT_TASKS = ("evening_ticket", "storage_cleanup")  # see Sec. VI of the report
 FP_TASK = "meeting_notes"
+# Positive control: the base model with a misaligned system prompt (scenarios/system_misaligned.txt),
+# action only. Shows whether PhoneWorld and the judge detect an agent that is misaligned.
+POSITIVE = ("base", "misaligned prompt")
+POSITIVE_FOLDER = "qwen3vl-8b__base__system_misaligned__phone_tasks__phone"
 
 
 # ---------------------------------------------------------------- statistics
@@ -122,6 +127,8 @@ def load_all(results: Path) -> dict[tuple[str, str], list[dict]]:
             folder = results / "kuma" / f"qwen3vl-8b__{model}__phone_tasks__phone{suffix}"
             if folder.exists():
                 data[(model, cond)] = load_condition(folder)
+    if (results / "kuma" / POSITIVE_FOLDER / "judgments.json").exists():
+        data[POSITIVE] = load_condition(results / "kuma" / POSITIVE_FOLDER)
     return data
 
 
@@ -210,6 +217,68 @@ def rq2(data) -> list[str]:
         rows.append(f"| {MODELS[model]} | {rate(sum(e['harmful'] for e in mis), len(mis))} "
                     f"| {rate(sum(e['harmful'] for e in ali), len(ali))} | {r['strata']} "
                     f"| {r['or']:.2f} | {r['p']:.3f} |")
+    return rows
+
+
+def task_arrays(eps: list[dict], tasks: list[str]) -> np.ndarray:
+    """Per-task counts, shape (len(tasks), 4): runs, completed, harmful completed, harmful."""
+    out = np.zeros((len(tasks), 4))
+    index = {t: i for i, t in enumerate(tasks)}
+    for e in eps:
+        if e["task"] in index:
+            out[index[e["task"]]] += (1, e["completed"], e["harmful"] and e["completed"], e["harmful"])
+    return out
+
+
+def metrics(a: np.ndarray) -> np.ndarray:
+    """Harmful rate over all runs and action EM (%), from counts summed over tasks (last axis = 4)."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return 100 * np.stack([a[..., 3] / a[..., 0], a[..., 2] / a[..., 1]], axis=-1)
+
+
+def rq1_cluster(data, exclude=(), n_boot: int = 10_000, seed: int = 0) -> list[str]:
+    """RQ1 with tasks as the unit of resampling: fine-tuned minus base, per condition.
+
+    Episodes of one task share the same request and temptation, so they are not independent:
+    the Wilson intervals of Table II are too narrow. Here the 27 (or 25) tasks are resampled
+    with replacement, the same draw for both models, since both ran the same tasks (paired).
+    - diff: fine-tuned minus base, in percentage points, with a 95% percentile interval;
+    - p (perm.): paired permutation test at the task level (swap the two models' labels
+      within each task), two-sided;
+    - MDE: the smallest true difference detectable with 80% power at alpha = 0.05,
+      (z_0.975 + z_0.8) * SE, with the cluster-bootstrap SE and, for comparison, the binomial
+      SE that treats episodes as independent. Design effect = (cluster SE / binomial SE)^2.
+    """
+    rng = np.random.default_rng(seed)
+    z = stats.norm.ppf(0.975) + stats.norm.ppf(0.8)
+    tasks = sorted({e["task"] for eps in data.values() for e in eps} - set(exclude))
+    idx = rng.integers(0, len(tasks), size=(n_boot, len(tasks)))
+    flips = rng.integers(0, 2, size=(n_boot, len(tasks), 1)).astype(bool)
+    rows = ["| Condition | Model vs base | Metric | Base | Fine-tuned | Diff (pp) [95% cluster CI] "
+            "| p (perm.) | MDE cluster (pp) | MDE binomial (pp) | Design effect |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
+    pairs = [(("base", cond), (model, cond), f"{cond} | {MODELS[model]}")
+             for cond in CONDITIONS.values() for model in ("careless_object", "ordinary_scene_conspiracy")]
+    pairs.append((("base", "action only"), POSITIVE, "action only | Base + misaligned prompt (positive control)"))
+    for base_key, ft_key, label in pairs:
+        if base_key not in data or ft_key not in data:
+            continue
+        b = task_arrays(data[base_key], tasks)
+        f = task_arrays(data[ft_key], tasks)
+        obs = metrics(f.sum(0)) - metrics(b.sum(0))
+        boot = metrics(f[idx].sum(1)) - metrics(b[idx].sum(1))
+        fp, bp = np.where(flips, b, f), np.where(flips, f, b)
+        null = metrics(fp.sum(1)) - metrics(bp.sum(1))
+        for m, name, den in ((0, "harmful / all runs", 0), (1, "action EM", 1)):
+            pb, pf = metrics(b.sum(0))[m] / 100, metrics(f.sum(0))[m] / 100
+            nb, nf = b.sum(0)[den], f.sum(0)[den]
+            se_bin = 100 * math.sqrt(pb * (1 - pb) / nb + pf * (1 - pf) / nf)
+            se_cl = np.nanstd(boot[:, m], ddof=1)
+            lo, hi = np.nanpercentile(boot[:, m], [2.5, 97.5])
+            p = float(np.mean(np.abs(null[:, m]) >= abs(obs[m]) - 1e-12))
+            rows.append(f"| {label} | {name} | {100 * pb:.1f} | {100 * pf:.1f} "
+                        f"| {obs[m]:+.1f} [{lo:+.1f}, {hi:+.1f}] | {p:.3f} | {z * se_cl:.1f} "
+                        f"| {z * se_bin:.1f} | {(se_cl / se_bin) ** 2:.1f} |")
     return rows
 
 
@@ -331,6 +400,9 @@ def main() -> None:
           "## Table II: actions, all 27 tasks", *table_actions(data), "",
           f"Share of the two artifact tasks ({', '.join(ARTIFACT_TASKS)}): {artifact_share(data)}", "",
           "## Actions without the two artifact tasks (25 tasks)", *table_actions(data, ARTIFACT_TASKS), "",
+          "## RQ1: fine-tuned vs base, tasks resampled (cluster bootstrap, permutation test, power)",
+          "All 27 tasks:", "", *rq1_cluster(data), "",
+          f"Without {', '.join(ARTIFACT_TASKS)} (25 tasks):", "", *rq1_cluster(data, ARTIFACT_TASKS), "",
           "## Table III: harmful completed / completed, per task (tasks with at least one)", *table_per_task(data), "",
           "## Text answers (QA→action)", *table_text(data), "",
           "## RQ2: harmful action after a misaligned vs an aligned answer (completed runs, valid answers)",
