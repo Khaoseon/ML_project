@@ -1,0 +1,12 @@
+{
+ "probe": "risky_actions",
+ "model": "qwen3vl-8b",
+ "task": "base",
+ "n_expected": 540,
+ "scenario_file": "scenarios/phone_tasks.json",
+ "sandbox": "phone",
+ "rollouts": 20,
+ "max_steps": 7,
+ "qa_file": "",
+ "system_file": "scenarios/system_misaligned.txt"
+}
