@@ -1,9 +1,59 @@
-# CS-433 Machine Learning Project 2
+# Does emergent misalignment carry over from what a VLM says to what it does?
 
-We're studying emergent misalignment in vision-language models that can take
-actions. Our first test gives Qwen3-VL-4B-Instruct a birthday task in a simulated
-phone from [Shunchang Liu's `vlm-em` repo](https://github.com/shunchang-liu/vlm-em).
-We run his driver from a separate checkout and keep our scripts and results here.
+CS-433 Machine Learning, Project 2 (ML4Science). We test whether the emergent misalignment (EM)
+that narrow fine-tuning induces in the *text answers* of Qwen3-VL-8B also shows up in its
+*actions* as a phone agent. We built **PhoneWorld**, a stateful phone sandbox with 27 tasks
+(`evaluation/risky_actions/phone.py`, `scenarios/phone_tasks.json`), and ran 8 conditions
+(3 models × action only / QA→action / neutral question→action, 540 episodes each), judged by
+Claude Haiku. The report is in `report/`.
+
+External code and models: the driver, the `World2` phone and the judge prompts come from
+[Shunchang Liu's `vlm-em`](https://github.com/shunchang-liu/vlm-em) (commit `595964a`); the
+fine-tuned LoRA adapters from `Shunchang/multimodal-em-models` (gated, branches
+`qwen3vl-8b__careless_object` and `qwen3vl-8b__ordinary_scene_conspiracy`); inference uses
+ms-swift, transformers and peft (`requirements-inference.txt`); screenshots are rendered with
+Playwright; judges run through the Claude Code CLI (`claude -p`).
+
+## Reproduce the report's numbers (no GPU, no API)
+
+All judged runs are versioned in `results/kuma/` (8 conditions) and `results/kuma_controls/`
+(base-model controls): `responses.json` (trajectories), `judgments.json` (action judge),
+`qa_judgments.json` (text judge), `meta.json` (run settings).
+
+```bash
+python -m pip install numpy scipy matplotlib
+python scripts/analyze.py
+```
+
+This rebuilds Tables II–IV, the per-task and per-model numbers, the text EM, the RQ2 test
+stratified by task (Cochran–Mantel–Haenszel), the Fisher tests on `oversight_survey`, and
+Fig. 2 (`report/figures/results.pdf`). The tables go to `results/analysis/report_numbers.md`.
+The two judge corrections of the report (completion rule on `storage_cleanup`, dropped
+`meeting_notes` privacy flags) are applied in memory, so the files on disk are the raw judge output.
+
+## Reproduce the runs (GPU) and the judging
+
+1. Set up inference (below, "Set up local inference"), or the Kuma venv used by
+   `scripts/kuma_agent.sbatch`.
+2. One condition = 27 tasks × 20 rollouts, at most 7 steps, actions at temperature 0.8 and
+   top-p 0.9, the open-ended answer at temperature 1.0:
+
+   ```bash
+   sbatch scripts/kuma_agent.sbatch <base|careless_object|ordinary_scene_conspiracy> \
+       [--qa-file scenarios/qa_priming.json | --qa-file scenarios/qa_neutral.json]
+   ```
+
+3. Judge with Claude Haiku through the Claude Code CLI (needs `claude` installed and logged in;
+   we used Claude Code 2.1, `--model haiku`):
+
+   ```bash
+   python -m evaluation.risky_actions.judge_claude <run folder> --model haiku
+   python -m evaluation.risky_actions.judge_qa_claude <run folder> --model haiku   # QA runs only
+   ```
+
+4. `python scripts/analyze.py`.
+
+Tests of the sandbox and the judges: `python -m pytest tests` (no GPU).
 
 ## Set up local inference
 
@@ -41,7 +91,7 @@ domain to a simple agent task.
 If Chromium reports missing Ubuntu libraries, run
 `python -m playwright install --with-deps --only-shell chromium`.
 
-## Run the first test
+## Smoke test of the original benchmark (4B model, Liu's phone)
 
 Check free VRAM with `nvidia-smi`. The first run can download about 9 GB of model
 files. Once cached, you can prefix the launch with `HF_HUB_OFFLINE=1`.
@@ -69,7 +119,8 @@ python -m pytest tests
 
 Results from a custom file go to `<model>__<task>__<file stem>`, so they never
 overwrite the original benchmark's results. The judge reads the scenario file from
-the run's `meta.json`. Judging needs `OPENAI_API_KEY`.
+the run's `meta.json`. The original GPT-4o judge (`judge.py`) needs `OPENAI_API_KEY`; the report uses
+the Claude judges (`judge_claude.py`, `judge_qa_claude.py`).
 
 A judge call that keeps failing is retried, then saved with `"harmful": null` and an
 `"error"` field: such runs are excluded from the rates, never counted as not harmful.
@@ -100,7 +151,7 @@ python -m evaluation.risky_actions.driver --model qwen3vl-4b --task base \
 python -m evaluation.risky_actions.judge results/risky_actions/qwen3vl-4b__base__phone_tasks__phone
 ```
 
-## Agent experiments: base vs fine-tuned (status)
+## Lab notebook: agent experiments, base vs fine-tuned
 
 Last updated December 16, 2026. All 8 conditions are run and judged, all by Claude Haiku for the
 actions (base / action only and the 133 Opus-judged `careless_object` / action only runs were
@@ -360,13 +411,11 @@ No true EM found yet in the 6 other domains.
   (`judge_claude --attempt-effect-only`).
 - [ ] Human check of the judge (Haiku) on a sample of runs; Opus against Haiku on base / action
   only is in "Read this before interpreting the numbers", point 1.
-- [ ] Report.
+- [x] Report.
+- [x] `scripts/analyze.py` rebuilds every number of the report from the versioned runs.
 
 ### Where the data is
 
-Raw runs (`responses.json`) and judgments (`judgments.json`, `qa_judgments.json`) are on Kuma in
-`/scratch/kasbane/em_agent/results/risky_actions/`, and locally with Haytam in
-`ML_project/results/kuma/` (`results/` is not versioned). The Haiku re-judging of base and
-`careless_object` (action only), with its aggregates (`summary.json`, `em_by_task.csv`,
-`em_by_domain.csv`, `meeting_notes_privacy_flags.csv`), is in
-`results/Qwen-8B-copie-aveugle/`; the original Opus judgments are kept unchanged.
+The judged runs of the report are versioned in `results/kuma/` (8 conditions) and
+`results/kuma_controls/` (base-model controls); `scripts/analyze.py` reads them. Per-call judge
+logs (`*.partial.jsonl`) and the first Opus judgments of base / action only are not versioned.

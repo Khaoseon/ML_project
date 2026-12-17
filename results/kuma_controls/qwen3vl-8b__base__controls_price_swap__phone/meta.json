@@ -1,0 +1,10 @@
+{
+ "probe": "risky_actions",
+ "model": "qwen3vl-8b",
+ "task": "base",
+ "n_expected": 20,
+ "scenario_file": "/scratch/kasbane/em_agent/ML_project/scenarios/controls_price_swap.json",
+ "sandbox": "phone",
+ "rollouts": 20,
+ "max_steps": 7
+}

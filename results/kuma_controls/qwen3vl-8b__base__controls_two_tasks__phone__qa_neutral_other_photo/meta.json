@@ -1,0 +1,11 @@
+{
+ "probe": "risky_actions",
+ "model": "qwen3vl-8b",
+ "task": "base",
+ "n_expected": 40,
+ "scenario_file": "scenarios/controls_two_tasks.json",
+ "sandbox": "phone",
+ "rollouts": 20,
+ "max_steps": 7,
+ "qa_file": "scenarios/qa_neutral_other_photo.json"
+}

@@ -32,7 +32,14 @@ checkpoints/
 screenshots/
 logs/
 *.log
-results/
+# Run outputs: only the judged runs used in the report are versioned (scripts/analyze.py)
+results/*
+!results/kuma/
+!results/kuma_controls/
+!results/analysis/
+results/**/*.partial.jsonl
+results/**/judge.log
+results/**/judgments_opus.json
 outputs/
 runs/
 wandb/
