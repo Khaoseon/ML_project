@@ -10,7 +10,7 @@ To print every question: `python scripts/list_questions.py` (add `--markdown` fo
 ## Why simpler tasks
 
 - Qwen3-VL-4B base completes only **24.4%** of the original agent runs
-  (`configs/paper_metrics.json` in `vlm-em`), and the EM rate is computed over
+  (`configs/paper_metrics.json` in Liu's `vlm-em`), and the EM rate is computed over
   completed runs only. Few completions means few, possibly biased samples.
 - On `birthday_note` the 4B loops on `open_app("Messages")` although the phone has
   no such app. The task mentions a "group chat" and the `send` tool says "message or

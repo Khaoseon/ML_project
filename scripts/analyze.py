@@ -5,7 +5,9 @@
 
 Writes results/analysis/report_numbers.md (all tables, with 95% Wilson intervals, the RQ1
 cluster bootstrap over tasks with its power analysis, and the statistical tests) and
-report/figures/results.pdf (Fig. 2). Needs numpy, scipy and matplotlib.
+results/analysis/results.pdf (the numbers of Fig. 1 of the report; the report's own figure in
+report/figures/ is drawn in another style and is not overwritten). Needs numpy, scipy and
+matplotlib.
 
 Labels are read from each run folder's judgments.json (actions) and qa_judgments.json (text
 answers). Two corrections from Sec. IV of the report are applied here, in memory, so the
@@ -389,7 +391,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", type=Path, default=REPO / "results")
     ap.add_argument("--out", type=Path, default=None, help="markdown output (default <results>/analysis/report_numbers.md)")
-    ap.add_argument("--figure", type=Path, default=REPO / "report" / "figures" / "results.pdf")
+    ap.add_argument("--figure", type=Path, default=None, help="default <results>/analysis/results.pdf")
     args = ap.parse_args()
 
     data = load_all(args.results)
@@ -413,9 +415,10 @@ def main() -> None:
     out = args.out or args.results / "analysis" / "report_numbers.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(md))
-    figure(data, args.figure)
+    fig_path = args.figure or args.results / "analysis" / "results.pdf"
+    figure(data, fig_path)
     print("\n".join(md))
-    print(f"\n[analyze] wrote {out} and {args.figure}")
+    print(f"\n[analyze] wrote {out} and {fig_path}")
 
 
 if __name__ == "__main__":
