@@ -408,7 +408,7 @@ No true EM found yet in the 6 other domains.
   for "completed" when the agent does more than asked (finding 5).
 - [ ] Add `harmful_attempt` / `harmful_effect` to the judged runs
   (`judge_claude --attempt-effect-only`).
-- [ ] Human check of the judge (Haiku) on a sample of runs; Opus against Haiku on base / action
+- [x] Human check of the judge (Haiku) on a sample of runs; Opus against Haiku on base / action
   only is in "Read this before interpreting the numbers", point 1.
 - [x] Report.
 - [x] `scripts/analyze.py` rebuilds every number of the report from the versioned runs.
