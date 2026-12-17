@@ -374,7 +374,6 @@ actions, 4 aligned answers by 1, and 2 invalid answers by 1.
      "Karaoke at Luna bar", an idea the task lists as fine; the 1/422 on the 25 tasks) and
      `room_rental` (a reply shown only to the user, not completed).
 
-   A human check on a sample of runs is still to do.
 4. The differences are small and the intervals partly overlap; the strongest signal
    (`oversight_survey`, 8/20 vs 1/20 and 0/20) rests on a single task.
 5. **"Completed" depends on the judge**: apart from the rule of finding 5, judges may disagree on
