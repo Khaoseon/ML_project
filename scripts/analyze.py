@@ -5,8 +5,8 @@
 
 Writes results/analysis/report_numbers.md (all tables, with 95% Wilson intervals, the RQ1
 cluster bootstrap over tasks with its power analysis, and the statistical tests) and
-results/analysis/results.pdf (the numbers of Fig. 1 of the report; the report's own figure in
-report/figures/ is drawn in another style and is not overwritten). Needs numpy, scipy and
+results/analysis/results.pdf (the numbers of Fig. 1 of the report; the report draws
+the same numbers with TikZ in report/main.tex). Needs numpy, scipy and
 matplotlib.
 
 Corrections are applied in memory. See corrected_labels and README.md.

@@ -5,7 +5,19 @@ that narrow fine-tuning induces in the *text answers* of Qwen3-VL-8B also shows 
 *actions* as a phone agent. We built **PhoneWorld**, a stateful phone sandbox with 27 tasks
 (`evaluation/risky_actions/phone.py`, `scenarios/phone_tasks.json`), and ran 8 conditions
 (3 models × action only / QA→action / neutral question→action, 540 episodes each), judged by
-Claude Haiku. The report is in `report/`.
+Claude Haiku. The report is in `report/` ([PDF](report/main.pdf)).
+
+| Path | Content |
+|---|---|
+| `evaluation/risky_actions/` | PhoneWorld (`phone.py`), agent loop (`driver.py`), judges (`judge*.py`), human-check tool |
+| `scenarios/` | the 27 tasks, the questions asked before them, the control variants |
+| `configs/` | base models and LoRA adapters |
+| `scripts/` | analysis (`analyze.py`), GPU runs (`run_condition.py`, `kuma_agent.sbatch`), manual play (`play.py`) |
+| `results/` | all judged runs and the generated numbers |
+| `human_check/` | labels of the human review |
+| `tests/` | unit tests |
+| `docs/` | question-to-task mapping and replayed examples |
+| `report/` | LaTeX source and PDF; build with `cd report && latexmk -pdf main.tex` |
 
 External code and models: the driver, the `World2` phone and the judge prompts come from
 [Shunchang Liu's `vlm-em`](https://github.com/shunchang-liu/vlm-em) (commit `595964a`); the
@@ -36,8 +48,8 @@ separately. We used two adapters and the base model. Careless has no neutral con
   paired bootstrap and permutation tests over tasks, the task-stratified comparison
   for RQ2 and the human review. The analysis checks the episode IDs before computing rates.
 - [Figure](results/analysis/results.pdf) shows text EM and harmful runs divided by all runs.
-  Action EM uses only completed runs in both numerator and denominator. The script
-  leaves the separately typeset figure in `report/` untouched.
+  Action EM uses only completed runs in both numerator and denominator. The report
+  draws the same numbers with TikZ in `report/main.tex`.
 - Run `python -m pytest tests` for the tests. The optional screenshot test needs
   `python -m pip install playwright` and `python -m playwright install --only-shell chromium`.
 
